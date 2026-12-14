@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parki narodowe w Polsce</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet-easybutton@2.4.0/src/easy-button.css">
+<style>
+  html, body, #map { width: 100%; height: 100%; margin: 0; }
+  .panel { background: white; color: #1d3326; padding: 8px 12px; border-radius: 6px;
+           box-shadow: 0 1px 5px rgba(0,0,0,.4); font: 13px/1.6 sans-serif; }
+  .panel h1 { font-size: 16px; margin: 0; }
+  .kropka { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-easybutton@2.4.0/src/easy-button.js"></script>
+<script src="data/parki.js"></script>
+<script>
+// 1. Mapa
+var srodek = [52.0, 19.3];
+var mapa = L.map('map').setView(srodek, 6);
+
+// 2. Warstwy podkładowe (rastrowe)
+var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(mapa);
+
+var orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution', {
+  layers: 'Raster', format: 'image/jpeg', attribution: 'Ortofotomapa: GUGiK'
+});
+
+var topo = L.tileLayer.wms('https://ows.terrestris.de/osm/service', {
+  layers: 'TOPO-WMS', format: 'image/png', attribution: '&copy; terrestris, OpenStreetMap'
+});
+
+// 3. Styl zależny od atrybutów: kolor = okres utworzenia, wielkość = powierzchnia
+function kolor(rok) {
+  return rok < 1970 ? '#1b5e20' : rok < 1990 ? '#f9a825' : '#d84315';
+}
+
+function punkt(feature, latlng) {
+  return L.circleMarker(latlng, {
+    radius: 4 + Math.sqrt(feature.properties.pow_km2) / 2,
+    fillColor: kolor(feature.properties.rok),
+    color: 'white', weight: 2, fillOpacity: 0.85
+  });
+}
+
+// 4. Tooltip (po najechaniu) i popup (po kliknięciu)
+function etykiety(feature, layer) {
+  var p = feature.properties;
+  layer.bindTooltip(p.nazwa + ' PN');
+  layer.bindPopup('<b>' + p.nazwa + ' Park Narodowy</b><br>Rok utworzenia: ' + p.rok +
+    '<br>Powierzchnia: ' + p.pow_km2 + ' km²<br>Województwo: ' + p.woj);
+}
+
+// 5. Warstwa wektorowa GeoJSON
+var warstwaParki = L.geoJSON(parki, { pointToLayer: punkt, onEachFeature: etykiety }).addTo(mapa);
+
+// 6. Panel warstw i skala
+L.control.layers(
+  { 'OpenStreetMap': osm, 'Ortofotomapa (WMS)': orto, 'Topograficzna (WMS)': topo },
+  { 'Parki narodowe': warstwaParki },
+  { collapsed: false }
+).addTo(mapa);
+L.control.scale({ imperial: false }).addTo(mapa);
+
+// 7. Wtyczka Leaflet.EasyButton: powrót do widoku całej Polski
+L.easyButton('<span style="font-size:18px">⌂</span>', function () {
+  mapa.closePopup();
+  mapa.setView(srodek, 6);
+}, 'Pokaż całą Polskę').addTo(mapa);
+
+// 8. Tytuł i legenda
+var legenda = L.control({ position: 'bottomright' });
+legenda.onAdd = function () {
+  var div = L.DomUtil.create('div', 'panel');
+  div.innerHTML = '<h1>Parki narodowe w Polsce</h1>Rok utworzenia:<br>' +
+    '<span class="kropka" style="background:#1b5e20"></span>przed 1970<br>' +
+    '<span class="kropka" style="background:#f9a825"></span>1970–1989<br>' +
+    '<span class="kropka" style="background:#d84315"></span>od 1990<br>' +
+    'Im większe koło, tym większy park.';
+  return div;
+};
+legenda.addTo(mapa);
+</script>
+</body>
+</html>
